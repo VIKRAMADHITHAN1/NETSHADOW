@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.github
+.vscode
+.gemini
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.env.local
+.DS_Store
+backend/__pycache__

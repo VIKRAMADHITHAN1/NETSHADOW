@@ -1,0 +1,61 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.zip
+
+# Environment files (NEVER commit real credentials)
+.env
+backend/.env
+sensor/.env
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Suricata / Zeek local logs (do not commit real network data)
+sensor/logs/
+sensor/eve.json
+
+# Additional Python environments
+.venv*/
+venv*/
+
+# Local databases and runtime data
+backend/data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Network captures and sensitive certificates
+*.pcap
+*.pcapng
+*.pem
+*.key
+
+# Python tooling
+.pytest_cache/
+.mypy_cache/
+.coverage
+*.backup
