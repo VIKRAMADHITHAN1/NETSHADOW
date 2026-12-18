@@ -303,24 +303,54 @@ def update_user_role(user_id: str, new_role: str, admin_user_id: str) -> Dict[st
     finally:
         conn.close()
 
-def update_user_profile(user_id: str, full_name: Optional[str] = None, department: Optional[str] = None, new_password: Optional[str] = None) -> Dict[str, Any]:
+
+def update_user_profile(
+    user_id: str,
+    full_name: Optional[str] = None,
+    department: Optional[str] = None,
+    new_password: Optional[str] = None,
+) -> Dict[str, Any]:
     conn = get_db_connection()
+
     try:
+        # Complete the profile updates and commit before logging activity.
         with conn:
             if full_name:
-                conn.execute("UPDATE users SET full_name = ? WHERE id = ?", (full_name.strip(), user_id))
+                conn.execute(
+                    "UPDATE users SET full_name = ? WHERE id = ?",
+                    (full_name.strip(), user_id),
+                )
+
             if department:
-                conn.execute("UPDATE users SET department = ? WHERE id = ?", (department.strip(), user_id))
+                conn.execute(
+                    "UPDATE users SET department = ? WHERE id = ?",
+                    (department.strip(), user_id),
+                )
+
             if new_password:
                 pwd_hash, salt = hash_password(new_password)
-                conn.execute("UPDATE users SET password_hash = ?, salt = ? WHERE id = ?", (pwd_hash, salt, user_id))
+                conn.execute(
+                    "UPDATE users SET password_hash = ?, salt = ? WHERE id = ?",
+                    (pwd_hash, salt, user_id),
+                )
 
-            user = get_user_by_id(user_id)
-            if user:
-                log_activity(user_id, user["email"], "PROFILE_UPDATE", "User updated personal profile/credentials")
-        return get_user_by_id(user_id)
+        # The transaction has now committed. It is safe to use
+        # another connection for the activity log.
+        updated_user = get_user_by_id(user_id)
+
+        if updated_user:
+            log_activity(
+                user_id,
+                updated_user["email"],
+                "PROFILE_UPDATE",
+                "User updated personal profile/credentials",
+            )
+
+        return updated_user
+
     finally:
         conn.close()
+
 
 def get_user_stats() -> Dict[str, Any]:
     conn = get_db_connection()
