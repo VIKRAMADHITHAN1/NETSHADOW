@@ -62,8 +62,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger("netshadow.api")
 
-ENVIRONMENT = os.getenv("ENVIRONMENT", "production").lower()
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
 DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
+
 SENSOR_AUTH_TOKEN = os.getenv("SENSOR_AUTH_TOKEN", "")
 
 ENDPOINT_AGENT_ID = os.getenv("ENDPOINT_AGENT_ID", "")
@@ -72,13 +73,39 @@ ENDPOINT_AGENT_TOKEN = os.getenv("ENDPOINT_AGENT_TOKEN", "")
 LINUX_ENDPOINT_AGENT_ID = os.getenv("LINUX_ENDPOINT_AGENT_ID", "")
 LINUX_ENDPOINT_AGENT_TOKEN = os.getenv("LINUX_ENDPOINT_AGENT_TOKEN", "")
 
-# Temporary in-memory storage for endpoint-agent commands and results.
 endpoint_agent_commands = {}
 endpoint_agent_results = {}
 
-AUTO_HEAL_ENABLED = os.getenv("AUTO_HEAL_ENABLED", "true").lower() == "true"
-ALLOWED_ORIGINS_RAW = os.getenv("ALLOWED_ORIGINS", "*")
-ALLOWED_ORIGINS = [orig.strip() for orig in ALLOWED_ORIGINS_RAW.split(",") if orig.strip()]
+# Autonomous enforcement is disabled by default.
+AUTO_HEAL_ENABLED = (
+    os.getenv("AUTO_HEAL_ENABLED", "false").lower() == "true"
+)
+
+# Never run autonomous enforcement in demo mode.
+if DEMO_MODE:
+    AUTO_HEAL_ENABLED = False
+
+ALLOWED_ORIGINS_RAW = os.getenv("ALLOWED_ORIGINS", "")
+ALLOWED_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in ALLOWED_ORIGINS_RAW.split(",")
+    if origin.strip()
+]
+
+# Local development defaults.
+if ENVIRONMENT != "production" and not ALLOWED_ORIGINS:
+    ALLOWED_ORIGINS = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+# Production must explicitly specify allowed frontend origins.
+if ENVIRONMENT == "production":
+    if not ALLOWED_ORIGINS or "*" in ALLOWED_ORIGINS:
+        raise RuntimeError(
+            "Production requires explicit ALLOWED_ORIGINS. "
+            "Wildcard CORS is not permitted."
+        )
 
 APP_START_TIME = time.time()
 
@@ -290,10 +317,10 @@ def get_endpoint_agent_command_status(
 # ─── Production CORS Configuration ───────────────────────────────────────────
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS if ALLOWED_ORIGINS != ["*"] else ["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 # ─── WebSocket Connection Manager (Section 8) ────────────────────────────────
@@ -342,11 +369,21 @@ def get_sensor_status_dict() -> dict:
     }
 
 # ─── Background Real-Time Telemetry & Sensor Heartbeat Loop ───────────────────
+
 @app.on_event("startup")
 async def startup_event():
+    # Initialize authentication database and provision admin if needed.
+    auth_db.init_db()
+    logger.info("Authentication database initialized successfully.")
+
     if not os.getenv("TESTING"):
         asyncio.create_task(realtime_telemetry_loop())
-    logger.info(f"NetShadow Backend started in {ENVIRONMENT.upper()} mode on {platform.system()}")
+
+    logger.info(
+        f"NetShadow Backend started in {ENVIRONMENT.upper()} mode "
+        f"on {platform.system()}"
+    )
+
 
 async def realtime_telemetry_loop():
     """Streams live telemetry packets & sensor status over WebSocket every 2.5s."""

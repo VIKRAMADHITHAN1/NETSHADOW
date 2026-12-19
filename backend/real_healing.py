@@ -14,6 +14,15 @@ except ImportError:
 
 logger = logging.getLogger("netshadow.healing")
 
+def _real_enforcement_enabled() -> bool:
+    """Real firewall operations require explicit opt-in."""
+    return (
+        os.getenv("ENABLE_REAL_FIREWALL", "false").lower() == "true"
+        and os.getenv("DEMO_MODE", "false").lower() != "true"
+        and not os.getenv("TESTING")
+        and os.getenv("FIREWALL_PROVIDER", "").lower() != "simulator"
+    )
+
 def _resolve_valid_ip(target: str) -> str:
     """Validates or resolves target to an IPv4/IPv6 string. Returns empty string if not resolvable."""
     try:
@@ -28,10 +37,9 @@ def _resolve_valid_ip(target: str) -> str:
 class RealHealingEnforcer:
     def __init__(self):
         self.os_type = platform.system()
-
     def block_ip(self, ip_or_host: str) -> Dict[str, Any]:
         """Applies actual firewall rule to drop all traffic from an IP."""
-        if os.getenv("TESTING") or os.getenv("FIREWALL_PROVIDER") == "simulator":
+        if not _real_enforcement_enabled():
             return {
                 "success": True,
                 "ip": ip_or_host,
@@ -136,6 +144,14 @@ class RealHealingEnforcer:
    
     def rollback_ip(self, ip_or_host: str) -> Dict[str, Any]:
         """Remove firewall block rules and verify their deletion."""
+
+        if not _real_enforcement_enabled():
+            return {
+                "success": True,
+                "ip": ip_or_host,
+                "status": "Simulated rollback completed. No OS firewall changes were made.",
+            }
+
         valid_ip = _resolve_valid_ip(ip_or_host)
 
         if not valid_ip:
@@ -242,6 +258,13 @@ class RealHealingEnforcer:
 
     def flush_dns(self) -> Dict[str, Any]:
         """Flush DNS cache and report the actual command result."""
+
+        if not _real_enforcement_enabled():
+            return {
+                "success": True,
+                "details": "Simulated DNS cache flush. No operating-system changes were made.",
+            }
+
         try:
             if self.os_type == "Windows":
                 cmd = ["ipconfig", "/flushdns"]
@@ -277,6 +300,26 @@ class RealHealingEnforcer:
     
     def isolate_endpoint(self, target_ip_or_host: str) -> Dict[str, Any]:
         """Apply network isolation and report actual firewall enforcement."""
+
+        if not _real_enforcement_enabled():
+            return {
+                "success": True,
+                "target": target_ip_or_host,
+                "action": "Simulated Zero-Trust Endpoint Isolation",
+                "dns_flushed": True,
+                "dns_result": {
+                    "success": True,
+                    "details": "Simulated DNS cache flush.",
+                },
+                "firewall_result": {
+                    "success": True,
+                    "ip": target_ip_or_host,
+                    "enforcement_layer": "NetShadow Demo Simulator",
+                    "details": "Simulated firewall isolation. No OS firewall changes were made.",
+                },
+                "status": "Endpoint isolation simulated successfully. No OS firewall changes were made.",
+            }
+
         dns_result = self.flush_dns()
         firewall_result = self.block_ip(target_ip_or_host)
 
@@ -295,5 +338,5 @@ class RealHealingEnforcer:
                 else "Endpoint isolation failed. Firewall enforcement was unsuccessful."
             ),
         }
-
+        
 real_healing = RealHealingEnforcer()

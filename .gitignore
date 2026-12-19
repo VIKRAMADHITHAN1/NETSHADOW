@@ -59,3 +59,8 @@ backend/data/
 .mypy_cache/
 .coverage
 *.backup
+
+# Local migration backups
+backend/auth_db.sqlite_backup.py
+# Local database migration utility
+backend/migrate_auth_to_supabase.py

@@ -1,23 +1,70 @@
 import os
 import logging
+from pathlib import Path
 from typing import Optional, Dict, Any, List
+from dotenv import load_dotenv
+
+# Load project-root environment variables before initializing Supabase.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(PROJECT_ROOT / ".env", override=False)
+load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
 
 logger = logging.getLogger("netshadow.supabase")
 
 supabase_client = None
 
-try:
-    from supabase import create_client, Client
-    url: str = os.getenv("SUPABASE_URL", "")
-    key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY") or os.getenv("SUPABASE_ANON_KEY", "")
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
+SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 
-    if url and key and "your-project" not in url:
-        supabase_client = create_client(url, key)
-        logger.info(f"Connected to Supabase at {url}")
+try:
+    from supabase import create_client
+
+    if ENVIRONMENT == "production":
+        if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+            raise RuntimeError(
+                "Production requires SUPABASE_URL and "
+                "SUPABASE_SERVICE_ROLE_KEY."
+            )
+
+        if "your-project" in SUPABASE_URL:
+            raise RuntimeError("Invalid production Supabase URL.")
+
+        # Production must use the backend-only service-role key.
+        supabase_client = create_client(
+            SUPABASE_URL,
+            SUPABASE_SERVICE_ROLE_KEY,
+        )
+        logger.info("Production Supabase client initialized.")
+
     else:
-        logger.info("Supabase credentials not configured in environment. Using in-memory state fallback.")
+        # Local development may use a service-role or anon key.
+        key = (
+            SUPABASE_SERVICE_ROLE_KEY
+            or os.getenv("SUPABASE_KEY", "").strip()
+            or os.getenv("SUPABASE_ANON_KEY", "").strip()
+        )
+
+        if SUPABASE_URL and key and "your-project" not in SUPABASE_URL:
+            supabase_client = create_client(SUPABASE_URL, key)
+            logger.info("Development Supabase client initialized.")
+        else:
+            logger.warning(
+                "Supabase credentials not configured. "
+                "Development fallback is active."
+            )
+
 except Exception as e:
-    logger.warning(f"Failed to initialize Supabase client: {e}. Fallback to local in-memory state.")
+    if ENVIRONMENT == "production":
+        raise RuntimeError(
+            "Production Supabase initialization failed."
+        ) from e
+
+    logger.warning(
+        "Supabase initialization failed. "
+        "Development fallback is active: %s",
+        e,
+    )
     supabase_client = None
 
 
